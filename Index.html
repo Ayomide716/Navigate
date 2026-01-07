@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Navigator Global Elite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .animate-pulse-slow { animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        
+        // Manual Lucide Icon implementation for browser
+        const Icon = ({ name, size = 24, className = "" }) => {
+            useEffect(() => { lucide.createIcons(); }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className}></i>;
+        };
+
+        const App = () => {
+            const [view, setView] = useState('dashboard');
+            const [isWaked, setIsWaked] = useState(false);
+            const [gpsStatus, setGpsStatus] = useState('IDLE');
+            const [battery, setBattery] = useState({ level: 100, charging: false });
+            const [location, setLocation] = useState({ lat: null, lon: null });
+            const [destination, setDestination] = useState({ name: 'Ogbomoso', lat: 8.1227, lon: 4.2436 });
+            const [distance, setDistance] = useState('---');
+            const [isPlaying, setIsPlaying] = useState(false);
+            const audioRef = useRef(null);
+
+            const AMBIENT_URL = "https://actions.google.com/sounds/v1/ambient/dark_forest_at_night.ogg";
+
+            useEffect(() => {
+                if ('getBattery' in navigator) {
+                    navigator.getBattery().then(batt => {
+                        const update = () => setBattery({ level: Math.round(batt.level * 100), charging: batt.charging });
+                        update();
+                        batt.onlevelchange = update;
+                        batt.onchargingchange = update;
+                    });
+                }
+            }, []);
+
+            const syncLocation = () => {
+                setGpsStatus('SEARCHING');
+                navigator.geolocation.watchPosition((pos) => {
+                    setGpsStatus('FIXED');
+                    const { latitude, longitude } = pos.coords;
+                    setLocation({ lat: latitude, lon: longitude });
+                    
+                    const R = 6371;
+                    const dLat = (destination.lat - latitude) * Math.PI / 180;
+                    const dLon = (destination.lon - longitude) * Math.PI / 180;
+                    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                              Math.cos(latitude * Math.PI / 180) * Math.cos(destination.lat * Math.PI / 180) *
+                              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                    setDistance((R * c).toFixed(2));
+                }, (err) => {
+                    setGpsStatus(err.code === 1 ? 'DENIED' : 'ERROR');
+                }, { enableHighAccuracy: true });
+            };
+
+            const handleWake = () => {
+                setIsWaked(true);
+                syncLocation();
+                if (audioRef.current) {
+                    audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+                }
+            };
+
+            if (!isWaked) {
+                return (
+                    <div className="fixed inset-0 bg-black flex flex-col items-center justify-center p-10 text-center text-white">
+                        <audio ref={audioRef} src={AMBIENT_URL} loop />
+                        <button onClick={handleWake} className="w-24 h-24 bg-blue-600 rounded-full flex items-center justify-center shadow-[0_0_50px_rgba(37,99,235,0.5)] animate-bounce">
+                            <Icon name="zap" size={40} className="fill-current" />
+                        </button>
+                        <h1 className="mt-8 text-2xl font-black tracking-tighter">NAVIGATOR ELITE</h1>
+                        <p className="mt-2 text-zinc-500 text-sm">Tap to sync satellite telemetry</p>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="fixed inset-0 bg-[#050505] text-white flex flex-col overflow-hidden">
+                    <div className="h-12 px-6 flex justify-between items-center text-[10px] font-black tracking-widest border-b border-white/5 uppercase">
+                        <div className="flex items-center gap-2">
+                            <div className={`w-2 h-2 rounded-full ${gpsStatus === 'FIXED' ? 'bg-green-500' : 'bg-amber-500 animate-pulse'}`} />
+                            <span>{gpsStatus}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            {battery.charging && <Icon name="zap" size={12} className="text-green-500" />}
+                            <span>{battery.level}%</span>
+                        </div>
+                    </div>
+
+                    <main className="flex-1 p-6 space-y-6">
+                        <div className="bg-zinc-900 p-8 rounded-[2.5rem] text-center">
+                            <h2 className="text-6xl font-light tracking-tighter tabular-nums">
+                                {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </h2>
+                            <p className="text-[10px] opacity-30 mt-2 tracking-[0.4em] font-black uppercase">System Pulse</p>
+                        </div>
+
+                        <div className="bg-blue-600 p-8 rounded-[3rem] relative overflow-hidden">
+                            <div className="relative z-10 space-y-6">
+                                <div>
+                                    <p className="text-[10px] font-black opacity-60 uppercase">Target</p>
+                                    <h3 className="text-2xl font-bold">{destination.name}</h3>
+                                </div>
+                                <div className="bg-black/20 p-5 rounded-3xl">
+                                    <p className="text-4xl font-black tabular-nums">{distance}</p>
+                                    <p className="text-[10px] opacity-50 uppercase">Kilometers Away</p>
+                                </div>
+                            </div>
+                            <Icon name="compass" size={150} className="absolute -right-10 -bottom-10 opacity-10 rotate-12" />
+                        </div>
+
+                        <div className="bg-zinc-900/50 p-6 rounded-[2.5rem] flex items-center justify-between border border-white/5">
+                            <div className="flex items-center gap-4">
+                                <div className="p-3 bg-blue-500/20 rounded-2xl"><Icon name="music" className="text-blue-500" /></div>
+                                <div><p className="text-sm font-bold">Deep Space</p><p className="text-[10px] opacity-40">Ambient Flow</p></div>
+                            </div>
+                            <button onClick={() => {
+                                if(isPlaying) audioRef.current.pause(); else audioRef.current.play();
+                                setIsPlaying(!isPlaying);
+                            }} className="w-14 h-14 bg-white text-black rounded-full flex items-center justify-center">
+                                <Icon name={isPlaying ? "pause" : "play"} />
+                            </button>
+                        </div>
+                    </main>
+
+                    <nav className="h-24 bg-black/80 border-t border-white/5 flex justify-around items-center pb-6">
+                        <button className="text-blue-500 flex flex-col items-center gap-1"><Icon name="layout-grid" /><span className="text-[8px] font-bold">DASH</span></button>
+                        <button onClick={() => alert("Global Logs Coming Soon")} className="opacity-30 flex flex-col items-center gap-1"><Icon name="list" /><span className="text-[8px] font-bold">LOGS</span></button>
+                    </nav>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
